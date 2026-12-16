@@ -34,7 +34,7 @@ Files can be uploaded via drag-and-drop or file selection, and downloaded indivi
 - Files smaller than 5MB are uploaded directly.
 - Larger files require a file transfer job (typically via S3 storage).
 
-Known file types (text, images, PDF) under 5MB can also be previewed directly in the browser without downloading.
+Known file types (text, images, PDF, HDF5) under 5MB can also be previewed directly in the browser without downloading.
 
 ![File Manager View](../screenshots/03_file-manager.png)
 
@@ -43,3 +43,17 @@ Known file types (text, images, PDF) under 5MB can also be previewed directly in
 Clicking the preview icon on a supported file opens a slide-in panel with an inline preview. Text files, images, and PDFs under 5MB can be previewed directly in the browser without downloading.
 
 ![File Preview Panel](../screenshots/03_file-manager-preview.png)
+
+#### HDF5 Files
+
+HDF5 files (`.h5`, `.hdf5`, `.he5`) under 5MB open in a structure viewer instead of a raw preview. It shows the file's hierarchy as a tree of groups, datasets and links. Selecting a node shows its details:
+
+- **Datasets**: data type, shape, max shape, storage layout (contiguous or chunked) and compression filters.
+- **Groups**: number of members.
+- **Soft and external links**: their target path. Broken soft links are flagged.
+- **Attributes**: their values. Large attribute arrays and long strings are not shown in full.
+
+The viewer shows metadata only, not dataset values. Very large files are only partly shown: the tree stops at 5,000 nodes and 64 levels deep, and a notice appears when this happens.
+
+!!! note "Third-party dependency"
+    HDF5 parsing happens entirely in the browser with [h5wasm](https://github.com/usnistgov/h5wasm), the HDF5 C library compiled to WebAssembly. The library adds about 1MB (gzipped) to the client bundle. This code is downloaded only the first time a user previews an HDF5 file, and the browser then caches it. Other pages and preview types do not load it. h5wasm is distributed under the NIST software notice and the HDF5 licence, which both allow redistribution.

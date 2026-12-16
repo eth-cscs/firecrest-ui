@@ -4763,6 +4763,18 @@ __metadata:
   languageName: node
   linkType: hard
 
+"h5wasm@npm:0.11.0":
+  version: 0.11.0
+  resolution: "h5wasm@npm:0.11.0"
+  peerDependencies:
+    h5wasm-plugins: ^0.4.0
+  peerDependenciesMeta:
+    h5wasm-plugins:
+      optional: true
+  checksum: 10c0/05b9f4cf344afe3a96edf1e27c6e9bfa0e355bc46fd35f674716742f2d6850cce02897580644379d4a5c7f0e979bb9731476186aa0087a9d4b4bc86faf4164ec
+  languageName: node
+  linkType: hard
+
 "handlebars@npm:^4.7.9":
   version: 4.7.10
   resolution: "handlebars@npm:4.7.10"
@@ -7555,6 +7567,7 @@ __metadata:
     eslint-plugin-react-hooks: "npm:^5.2.0"
     express: "npm:^4.19.2"
     globals: "npm:^16.3.0"
+    h5wasm: "npm:0.11.0"
     http-status-codes: "npm:^2.3.0"
     husky: "npm:^9.1.7"
     ioredis: "npm:^5.3.2"

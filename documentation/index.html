@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../assets/img/favicon.ico">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -717,7 +717,7 @@
 <li><strong>Soft and external links</strong>: their target path. Broken soft links are flagged.</li>
 <li><strong>Attributes</strong>: their values. Large attribute arrays and long strings are not shown in full.</li>
 </ul>
-<p>The viewer shows metadata only, not dataset values. Very large files are only partly shown: the tree stops at 5,000 nodes and 64 levels deep, and a notice appears when this happens.</p>
+<p>The viewer shows metadata only, not dataset values. Very large files are only partly shown: the tree stops at 5,000 nodes and 64 levels deep, and a notice says which limit was reached. For a group that was cut short, the member count shows both how many members it has and how many are listed.</p>
 <div class="admonition note">
 <p class="admonition-title">Third-party dependency</p>
 <p>HDF5 parsing happens entirely in the browser with <a href="https://github.com/usnistgov/h5wasm">h5wasm</a>, the HDF5 C library compiled to WebAssembly. The library adds about 1MB (gzipped) to the client bundle. This code is downloaded only the first time a user previews an HDF5 file, and the browser then caches it. Other pages and preview types do not load it. h5wasm is distributed under the NIST software notice and the HDF5 licence, which both allow redistribution.</p>

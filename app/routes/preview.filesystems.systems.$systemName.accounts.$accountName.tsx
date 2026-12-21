@@ -14,6 +14,8 @@ import { ExclamationTriangleIcon } from '@heroicons/react/24/outline'
 import { getAuthAccessToken } from '~/utils/auth.server'
 // helpers
 import { getMimeType } from '~/helpers/file-helper'
+// components
+import Hdf5Viewer from '~/modules/filesystem/components/preview/Hdf5Viewer'
 
 const ERROR_MESSAGES: Record<number, string> = {
   [StatusCodes.REQUEST_TOO_LONG]:
@@ -84,6 +86,18 @@ export default function BinaryFileViewer() {
   const isPdf = mimeType === 'application/pdf'
   const isVideo = mimeType.startsWith('video/')
   const isAudio = mimeType.startsWith('audio/')
+  const isHdf5 = mimeType === 'application/x-hdf5'
+
+  const handleHdf5Error = (statusCode: number | null, message: string | null) => {
+    setErrorCode(statusCode)
+    if (message) setErrorMessage(message)
+    else if (statusCode === null)
+      setErrorMessage('An unexpected error occurred while loading the file.')
+    else
+      setErrorMessage(
+        ERROR_MESSAGES[statusCode] ?? `An unexpected error occurred (HTTP ${statusCode}).`,
+      )
+  }
 
   const renderContent = () => {
     if (errorMessage) return errorPanel
@@ -121,6 +135,10 @@ export default function BinaryFileViewer() {
           </video>
         </div>
       )
+    }
+
+    if (isHdf5) {
+      return <Hdf5Viewer previewUrl={previewUrl} onError={handleHdf5Error} />
     }
 
     if (isAudio) {

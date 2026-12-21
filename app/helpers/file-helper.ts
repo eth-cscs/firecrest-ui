@@ -119,6 +119,10 @@ const PREVIEW_MIME_TYPES: Record<string, string> = {
   mp3: 'audio/mpeg',
   wav: 'audio/wav',
   ogg: 'audio/ogg',
+  // HDF5 — no native browser rendering, parsed client-side by the HDF5 structure viewer
+  h5: 'application/x-hdf5',
+  hdf5: 'application/x-hdf5',
+  he5: 'application/x-hdf5',
 }
 
 // Extensions that should open in the in-app text viewer
@@ -141,6 +145,10 @@ const isTextPreviewable = (filename: string): boolean => {
   return TEXT_PREVIEW_EXTENSIONS.has(getFileExtension(filename))
 }
 
+const isHdf5 = (filename: string): boolean => {
+  return getMimeType(filename) === 'application/x-hdf5'
+}
+
 const getMimeType = (filename: string): string => {
   return PREVIEW_MIME_TYPES[getFileExtension(filename)] ?? 'application/octet-stream'
 }
@@ -155,5 +163,6 @@ export {
   PREVIEW_SIZE_LIMIT,
   isPreviewable,
   isTextPreviewable,
+  isHdf5,
   getMimeType,
 }

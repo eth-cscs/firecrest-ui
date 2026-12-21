@@ -18,12 +18,13 @@ import {
 } from '@heroicons/react/24/outline'
 // helpers
 import {
+  HDF5_MAX_DEPTH,
   HDF5_MAX_NODES,
   buildHdf5Tree,
   formatShape,
   hasHdf5Signature,
 } from '~/modules/filesystem/helpers/hdf5-helper'
-import type { Hdf5Node, Hdf5Tree } from '~/modules/filesystem/helpers/hdf5-helper'
+import type { Hdf5GroupNode, Hdf5Node, Hdf5Tree } from '~/modules/filesystem/helpers/hdf5-helper'
 
 interface Hdf5ViewerProps {
   // Resource route serving the raw file bytes
@@ -117,7 +118,7 @@ const TreeItem = ({
         }`}
         style={{ paddingLeft: `${depth * 0.75 + 0.25}rem` }}
       >
-        {isGroup && node.children.length > 0 ? (
+        {isGroup && (node.children.length > 0 || node.truncated) ? (
           <button
             type='button'
             className='p-0.5 text-gray-500 hover:text-gray-800'
@@ -183,6 +184,25 @@ const DetailRow = ({ label, value }: { label: string; value: string }) => (
   </div>
 )
 
+// Members actually in the group; when the walk stopped early, also how many are listed.
+const formatMemberCount = (node: Hdf5GroupNode): string => {
+  if (node.memberCount === null) return 'unknown'
+  if (!node.truncated) return String(node.memberCount)
+  return `${node.memberCount.toLocaleString()} (${node.children.length.toLocaleString()} shown)`
+}
+
+// Name the limit(s) that cut the tree short, rather than a generic message.
+const truncationMessage = (tree: Hdf5Tree): string | null => {
+  const nodes = `${HDF5_MAX_NODES.toLocaleString()} objects`
+  const depth = `${HDF5_MAX_DEPTH} levels deep`
+  if (tree.nodeLimitReached && tree.depthLimitReached)
+    return `This file is large and deeply nested: only the first ${nodes}, down to ${depth}, are shown.`
+  if (tree.nodeLimitReached) return `This file is large: only the first ${nodes} are shown.`
+  if (tree.depthLimitReached)
+    return `This file is deeply nested: only objects down to ${depth} are shown.`
+  return null
+}
+
 const KIND_LABELS: Record<Hdf5Node['kind'], string> = {
   group: 'Group',
   dataset: 'Dataset',
@@ -213,9 +233,7 @@ const NodeDetails = ({ node, onGoTo }: NodeDetailsProps) => {
       </div>
       <dl>
         <DetailRow label='Path' value={node.path} />
-        {node.kind === 'group' && (
-          <DetailRow label='Members' value={String(node.children.length)} />
-        )}
+        {node.kind === 'group' && <DetailRow label='Members' value={formatMemberCount(node)} />}
         {node.kind === 'dataset' && (
           <>
             <DetailRow label='Type' value={node.dtype} />
@@ -349,6 +367,7 @@ export default function Hdf5Viewer({ previewUrl, onError }: Hdf5ViewerProps) {
 
   const { tree } = state
   const selectedNode = findNode(tree.root, selectedPath) ?? tree.root
+  const truncation = truncationMessage(tree)
   // Select a node by path and expand all its ancestors so it is visible in the tree
   const goTo = (path: string) => {
     if (!findNode(tree.root, path)) return
@@ -372,10 +391,9 @@ export default function Hdf5Viewer({ previewUrl, onError }: Hdf5ViewerProps) {
 
   return (
     <div className='flex flex-1 flex-col min-h-0'>
-      {tree.truncated && (
+      {truncation && (
         <div className='px-4 py-1.5 bg-yellow-50 border-b border-yellow-200 text-yellow-800 text-xs'>
-          This file is large or deeply nested: only the first {HDF5_MAX_NODES.toLocaleString()}{' '}
-          objects are shown.
+          {truncation}
         </div>
       )}
       <div className='flex flex-1 flex-col sm:flex-row min-h-0'>

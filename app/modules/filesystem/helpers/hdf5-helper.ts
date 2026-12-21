@@ -39,7 +39,10 @@ type Hdf5GroupNode = Hdf5NodeBase & {
   kind: 'group'
   attributes: Hdf5Attribute[]
   children: Hdf5Node[]
-  // Set when children were not expanded (depth limit / node limit reached)
+  // Number of members the group actually has, which can be more than children.length when the
+  // walk was cut short. null when the member list could not be read.
+  memberCount: number | null
+  // Set when not every member is in children (depth limit / node limit reached)
   truncated?: boolean
 }
 
@@ -76,7 +79,9 @@ type Hdf5Node = Hdf5GroupNode | Hdf5DatasetNode | Hdf5DatatypeNode | Hdf5LinkNod
 type Hdf5Tree = {
   root: Hdf5GroupNode
   nodeCount: number
-  truncated: boolean
+  // Which safety limit(s) cut the walk short, so the UI can say why the tree is incomplete
+  nodeLimitReached: boolean
+  depthLimitReached: boolean
 }
 
 // Minimal structural view of the h5wasm entities this module touches, so the walker can be unit
@@ -266,31 +271,34 @@ const buildHdf5Tree = (
   const maxNodes = limits.maxNodes ?? HDF5_MAX_NODES
   const maxDepth = limits.maxDepth ?? HDF5_MAX_DEPTH
   let nodeCount = 1
-  let truncated = false
+  let nodeLimitReached = false
+  let depthLimitReached = false
 
   const walkGroup = (group: H5Group, name: string, path: string, depth: number): Hdf5GroupNode => {
+    let keys: string[] | null
+    try {
+      keys = group.keys()
+    } catch {
+      keys = null
+    }
     const node: Hdf5GroupNode = {
       kind: 'group',
       name,
       path,
       attributes: readAttributes(group),
       children: [],
+      memberCount: keys === null ? null : keys.length,
     }
+    if (!keys || keys.length === 0) return node
     if (depth >= maxDepth) {
       node.truncated = true
-      truncated = true
+      depthLimitReached = true
       return node
-    }
-    let keys: string[] = []
-    try {
-      keys = group.keys()
-    } catch {
-      keys = []
     }
     for (const key of keys) {
       if (nodeCount >= maxNodes) {
         node.truncated = true
-        truncated = true
+        nodeLimitReached = true
         break
       }
       nodeCount++
@@ -383,7 +391,7 @@ const buildHdf5Tree = (
   }
 
   const root = walkGroup(file, '/', '/', 0)
-  return { root, nodeCount, truncated }
+  return { root, nodeCount, nodeLimitReached, depthLimitReached }
 }
 
 export type {
@@ -396,4 +404,4 @@ export type {
   Hdf5Tree,
 }
 
-export { HDF5_MAX_NODES, hasHdf5Signature, formatDtype, formatShape, buildHdf5Tree }
+export { HDF5_MAX_NODES, HDF5_MAX_DEPTH, hasHdf5Signature, formatDtype, formatShape, buildHdf5Tree }

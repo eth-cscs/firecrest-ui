@@ -53,7 +53,7 @@ HDF5 files (`.h5`, `.hdf5`, `.he5`) under 5MB open in a structure viewer instead
 - **Soft and external links**: their target path. Broken soft links are flagged.
 - **Attributes**: their values. Large attribute arrays and long strings are not shown in full.
 
-The viewer shows metadata only, not dataset values. Very large files are only partly shown: the tree stops at 5,000 nodes and 64 levels deep, and a notice appears when this happens.
+The viewer shows metadata only, not dataset values. Very large files are only partly shown: the tree stops at 5,000 nodes and 64 levels deep, and a notice says which limit was reached. For a group that was cut short, the member count shows both how many members it has and how many are listed.
 
 !!! note "Third-party dependency"
     HDF5 parsing happens entirely in the browser with [h5wasm](https://github.com/usnistgov/h5wasm), the HDF5 C library compiled to WebAssembly. The library adds about 1MB (gzipped) to the client bundle. This code is downloaded only the first time a user previews an HDF5 file, and the browser then caches it. Other pages and preview types do not load it. h5wasm is distributed under the NIST software notice and the HDF5 licence, which both allow redistribution.

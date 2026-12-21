@@ -172,10 +172,13 @@ describe('buildHdf5Tree', () => {
       },
     })
     const tree = buildHdf5Tree(file)
-    expect(tree.truncated).toBe(false)
+    expect(tree.nodeLimitReached).toBe(false)
+    expect(tree.depthLimitReached).toBe(false)
     expect(tree.nodeCount).toBe(3)
+    expect(tree.root.memberCount).toBe(1)
     const results = tree.root.children[0] as Hdf5GroupNode
     expect(results.path).toBe('/results')
+    expect(results.memberCount).toBe(1)
     const ds = results.children[0] as Hdf5DatasetNode
     expect(ds).toMatchObject({
       kind: 'dataset',
@@ -223,7 +226,7 @@ describe('buildHdf5Tree', () => {
     ])
   })
 
-  it('stops at the node and depth limits', () => {
+  it('stops at the node limit and keeps the real member count', () => {
     const wide = fakeFile({
       a: fakeDataset(),
       b: fakeDataset(),
@@ -231,15 +234,29 @@ describe('buildHdf5Tree', () => {
       d: fakeDataset(),
     })
     const capped = buildHdf5Tree(wide, { maxNodes: 3 })
-    expect(capped.truncated).toBe(true)
+    expect(capped.nodeLimitReached).toBe(true)
+    expect(capped.depthLimitReached).toBe(false)
     expect(capped.root.truncated).toBe(true)
     expect(capped.root.children).toHaveLength(2)
+    expect(capped.root.memberCount).toBe(4)
+  })
 
+  it('stops at the depth limit and reports it as such', () => {
     const deep = fakeFile({ l1: { l2: { l3: { leaf: fakeDataset() } } } })
     const shallow = buildHdf5Tree(deep, { maxDepth: 2 })
-    expect(shallow.truncated).toBe(true)
+    expect(shallow.depthLimitReached).toBe(true)
+    expect(shallow.nodeLimitReached).toBe(false)
     const l2 = (shallow.root.children[0] as Hdf5GroupNode).children[0] as Hdf5GroupNode
     expect(l2.truncated).toBe(true)
     expect(l2.children).toHaveLength(0)
+    expect(l2.memberCount).toBe(1)
+  })
+
+  it('does not flag an empty group at the depth limit as truncated', () => {
+    const tree = buildHdf5Tree(fakeFile({ l1: { l2: {} } }), { maxDepth: 2 })
+    const l2 = (tree.root.children[0] as Hdf5GroupNode).children[0] as Hdf5GroupNode
+    expect(l2.truncated).toBeUndefined()
+    expect(l2.memberCount).toBe(0)
+    expect(tree.depthLimitReached).toBe(false)
   })
 })

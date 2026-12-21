@@ -79,13 +79,13 @@
     "ts-jest": "^29.4.1",
     "typescript": "^5.9.2",
     "typescript-eslint": "^8",
-    "vite": "^6.4.5",
+    "vite": "^6.4.6",
     "vite-tsconfig-paths": "^5.1.4",
     "yarn-audit-ci": "^1.2.0",
     "yarn-audit-fix": "^10.0.7"
   },
   "resolutions": {
-    "vite": "^6.4.5",
+    "vite": "^6.4.6",
     "postcss": "^8.5.28",
     "lodash": "^4.18.1",
     "qs": "^6.17.1",

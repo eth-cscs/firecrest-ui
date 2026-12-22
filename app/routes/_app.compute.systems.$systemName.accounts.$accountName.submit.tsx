@@ -19,6 +19,8 @@ import { LogAction, LogPage } from '~/helpers/log-labels'
 import { getErrorFromData } from '~/helpers/error-helper'
 import { handleFormErrorResponse, MaxPartSizeExceededError } from '~/helpers/response-helper'
 import { notifySuccessMessage } from '~/helpers/notification-helper'
+import { RESUBMIT_QUERY_PARAM } from '~/modules/compute/helpers/resubmit-helper'
+import { loadResubmit } from '~/modules/compute/helpers/resubmit-helper.server'
 // apis
 import { postJob } from '~/apis/compute-api'
 import { getSystems } from '~/apis/status-api'
@@ -50,8 +52,15 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   // Get params
   const systemName = params.systemName!
   const accountName = params.accountName!
+  const resubmitJobId = new URL(request.url).searchParams.get(RESUBMIT_QUERY_PARAM)?.trim()
   // Call api/s and fetch data
-  const { systems } = await getSystems(accessToken, request)
+  // `?fromJob=<id>`: pre-fill the form from that job (resubmit)
+  const [{ systems }, { resubmit, error: resubmitError }] = await Promise.all([
+    getSystems(accessToken, request),
+    resubmitJobId
+      ? loadResubmit(accessToken, systemName, resubmitJobId, auth.user.username, request)
+      : Promise.resolve({ resubmit: null, error: null }),
+  ])
   // Return response (deferred response)
   return {
     formData: {
@@ -59,7 +68,9 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
       username: auth.user.username,
       systemName: systemName,
       accountName: accountName,
+      resubmit,
     },
+    resubmitError,
   }
 }
 
@@ -86,13 +97,22 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     const responseJob = await postJob(accessToken, formPayload.system, payload, request, requestId)
     const jobId = responseJob.jobId
     logInfoHttp({
-      eventAction:
-        formPayload.scriptMode === 'remote'
-          ? LogAction.COMPUTE_JOB_SUBMIT_REMOTE
-          : LogAction.COMPUTE_JOB_SUBMIT_LOCAL,
+      eventAction: {
+        local: LogAction.COMPUTE_JOB_SUBMIT_LOCAL,
+        remote: LogAction.COMPUTE_JOB_SUBMIT_REMOTE,
+        previous: LogAction.COMPUTE_JOB_SUBMIT_RESUBMIT,
+      }[formPayload.scriptMode],
       request,
       requestId,
-      extraInfo: { username: authUser?.username, system: systemName, account: accountName, jobId },
+      extraInfo: {
+        username: authUser?.username,
+        system: systemName,
+        account: accountName,
+        jobId,
+        ...(formPayload.scriptMode === 'previous' && {
+          'firecrest.resubmittedFromJobId': formPayload.resubmittedFrom,
+        }),
+      },
     })
     // Notify success message
     await notifySuccessMessage(
@@ -117,8 +137,14 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
 
 export default function AppComputeJobsNewUploadRoute() {
   const data = useActionData()
-  const { formData }: any = useLoaderData()
-  return <JobSubmitView formData={formData} error={getErrorFromData(data)} />
+  const { formData, resubmitError }: any = useLoaderData()
+  return (
+    <JobSubmitView
+      formData={formData}
+      error={getErrorFromData(data)}
+      resubmitError={resubmitError}
+    />
+  )
 }
 
 export function ErrorBoundary() {

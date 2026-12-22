@@ -49,6 +49,8 @@ import LabelBadge, { LabelColor } from '~/components/badges/LabelBadge'
 import JobStateBadge from '~/modules/compute/components/badges/JobStateBadge'
 // lists
 import { AttributesList, AttributesListItem } from '~/components/lists/AttributesList'
+// buttons
+import JobResubmitButton from '~/modules/compute/components/buttons/JobResubmitButton'
 // dialogs
 import JobCancelDialog from '~/modules/compute/components/dialogs/JobCancelDialog'
 import DownloadDialog from '~/modules/filesystem/components/dialogs/DownloadDialog'
@@ -105,8 +107,16 @@ const JobDetailsPanel: React.FC<JobDetailsPanelProps> = ({
         open={cancelDialogOpen}
         onClose={() => setCancelDialogOpen(false)}
       />
-      {job && jobCanBeCanceled(job) && (
-        <div className='mt-2 mb-4 flex justify-end gap-2"'>
+      {/* Hidden when neither button applies, as before there was more than the cancel one. */}
+      <div className='mt-2 mb-4 flex justify-end gap-2 empty:hidden'>
+        <JobResubmitButton
+          job={job}
+          jobMetadata={jobMetadata}
+          systemName={system?.name}
+          className='flex items-center gap-1.5 rounded-md border border-gray-300 px-3 py-1.5 bg-white text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-50'
+          iconClassName='w-4 h-4'
+        />
+        {job && jobCanBeCanceled(job) && (
           <button
             className='flex items-center gap-1.5 rounded-md border px-3 py-1.5 bg-red-600 text-sm font-semibold text-white shadow-sm hover:bg-red-500'
             onClick={() => setCancelDialogOpen(true)}
@@ -114,8 +124,8 @@ const JobDetailsPanel: React.FC<JobDetailsPanelProps> = ({
             <XMarkIcon className='w-4 h-4' />
             Cancel job
           </button>
-        </div>
-      )}
+        )}
+      </div>
 
       <h3 className='font-semibold mb-3'>Job details</h3>
       <AttributesList>

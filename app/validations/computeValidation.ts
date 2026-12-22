@@ -7,7 +7,7 @@
 
 import * as Yup from 'yup'
 // types
-import type { PostJobFormPayload } from '~/types/api-compute'
+import type { JobScriptMode, PostJobFormPayload } from '~/types/api-compute'
 // validations
 import { validateForm } from './baseValidation'
 
@@ -22,7 +22,7 @@ const isValidFileType = (fileName: string, fileType: string) => {
 
 const jobSchema: Yup.ObjectSchema<PostJobFormPayload> = Yup.object({
   system: Yup.string().required('System is required'),
-  scriptMode: Yup.string<'local' | 'remote'>().required().oneOf(['local', 'remote']),
+  scriptMode: Yup.string<JobScriptMode>().required().oneOf(['local', 'remote', 'previous']),
   file: Yup.mixed().when('scriptMode', {
     is: 'local',
     then: (schema) =>
@@ -43,6 +43,21 @@ const jobSchema: Yup.ObjectSchema<PostJobFormPayload> = Yup.object({
     then: (schema) => schema.required('Remote script path is required'),
     otherwise: (schema) => schema.optional(),
   }),
+  // Same size limit as an uploaded script, counted in bytes as the file size is
+  script: Yup.string().when('scriptMode', {
+    is: 'previous',
+    then: (schema) =>
+      schema
+        .required('Job script is required')
+        .test('not-blank', 'Job script is required', (value) => !!value && value.trim() !== '')
+        .test(
+          'is-valid-size',
+          'Max allowed size is 100KB',
+          (value) => new TextEncoder().encode(value ?? '').length <= MAX_FILE_SIZE,
+        ),
+    otherwise: (schema) => schema.optional(),
+  }),
+  resubmittedFrom: Yup.string().optional(),
   account: Yup.string().optional(),
   name: Yup.string().optional(),
   workingDirectory: Yup.string().required('Working directory is required'),

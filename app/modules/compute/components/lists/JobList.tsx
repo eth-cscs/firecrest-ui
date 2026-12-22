@@ -14,6 +14,7 @@ import {
   XMarkIcon,
   CommandLineIcon,
   LinkIcon,
+  ArrowPathRoundedSquareIcon,
   MagnifyingGlassIcon,
   FunnelIcon,
   ChevronDownIcon,
@@ -25,6 +26,9 @@ import { Job, JobStateStatus, SystemJob } from '~/types/api-job'
 import { formatTime } from '~/helpers/time-helper'
 import { formatDateTimeFromTimestamp } from '~/helpers/date-helper'
 import { jobCanBeCanceled } from '~/modules/compute/helpers/status-helper'
+import { canOfferResubmit } from '~/modules/compute/helpers/resubmit-helper'
+// hooks
+import { useAuthUsername } from '~/modules/compute/hooks/useAuthUsername'
 import {
   sortJobs,
   filterJobs,
@@ -47,6 +51,7 @@ import AlertInfo from '~/components/alerts/AlertInfo'
 // dialogs
 import JobDetailsDialog from '~/modules/compute/components/dialogs/JobDetailsDialog'
 import JobCancelDialog from '~/modules/compute/components/dialogs/JobCancelDialog'
+import JobResubmitSlideOver from '~/modules/compute/components/dialogs/JobResubmitSlideOver'
 // tooltips
 import SimpleTooltip from '~/components/tooltips/SimpleTooltip'
 // buttons
@@ -134,19 +139,24 @@ const JobPartitionOrPendingReason: React.FC<{ job: Job }> = ({ job }) => (
   </>
 )
 
-// Shared look of the bordered icon buttons in each row's action group (Cancel, Copy link,
-// Go to details). Callers add the rounded corners for the first/last button.
+// Shared look of the bordered icon buttons in each row's action group (Cancel, Resubmit, Copy
+// link, Go to details). Callers add the rounded corners for the first/last button.
 const ACTION_BUTTON_CLASSES =
   'relative -ml-px inline-flex items-center bg-white px-2 py-2 text-gray-400 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-10'
 
 const JobTableRow: React.FC<JobTableRowProps> = ({ system, job, account }: JobTableRowProps) => {
   const [detailsDialogOpen, setDetailsDialogOpen] = useState(false)
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false)
+  const [resubmitOpen, setResubmitOpen] = useState(false)
 
   const detailsUrl = `/compute/systems/${system}/accounts/${account}/jobs/${job.jobId}`
   // useHref adds the router basename, if any; the origin is added at click time (no window on SSR).
   const detailsHref = useHref(detailsUrl)
   const canCancel = jobCanBeCanceled(job)
+  // From the job alone: the list has no script, and fetching the metadata of every row would
+  // cost an SSH round trip per job. The panel says so if the script turns out missing.
+  const username = useAuthUsername()
+  const canResubmit = canOfferResubmit(job, username)
 
   return (
     <tr className='border-b border-gray-100'>
@@ -199,6 +209,14 @@ const JobTableRow: React.FC<JobTableRowProps> = ({ system, job, account }: JobTa
           open={cancelDialogOpen}
           onClose={() => setCancelDialogOpen(false)}
         />
+        {canResubmit && (
+          <JobResubmitSlideOver
+            job={job}
+            systemName={system}
+            open={resubmitOpen}
+            onClose={() => setResubmitOpen(false)}
+          />
+        )}
         <span className='isolate inline-flex rounded-md shadow-sm'>
           {canCancel && (
             <SimpleTooltip message={`Cancel`} className='right-0 top-9'>
@@ -212,11 +230,23 @@ const JobTableRow: React.FC<JobTableRowProps> = ({ system, job, account }: JobTa
               </button>
             </SimpleTooltip>
           )}
+          {canResubmit && (
+            <SimpleTooltip message={`Resubmit`} className='right-0 top-9'>
+              <button
+                onClick={() => setResubmitOpen(true)}
+                type='button'
+                className={`${ACTION_BUTTON_CLASSES} ${canCancel ? '' : 'rounded-l-md'}`}
+              >
+                <span className='sr-only'>Resubmit</span>
+                <ArrowPathRoundedSquareIcon aria-hidden='true' className='h-5 w-5' />
+              </button>
+            </SimpleTooltip>
+          )}
           <CopyToClipboardButton
             value={() => new URL(detailsHref, window.location.origin).href}
             label='Copy job details link'
             icon={LinkIcon}
-            buttonClassName={`${ACTION_BUTTON_CLASSES} ${canCancel ? '' : 'rounded-l-md'}`}
+            buttonClassName={`${ACTION_BUTTON_CLASSES} ${canCancel || canResubmit ? '' : 'rounded-l-md'}`}
             iconClassName='h-5 w-5'
             tooltipClassName='right-0 top-9'
           />
@@ -250,14 +280,16 @@ const JobsTable: React.FC<JobsTableProps> = ({ jobs, systemName, emptyMessage })
               between them so the actions column can't get pushed past the viewport edge. Cuts in
               at lg, not md, because the persistent sidebar also appears at md and eats ~256px -
               revealing more columns at the same breakpoint the sidebar shows up left too little
-              room. At lg+, all 5 columns render - these widths sum to 12/12, unlike the original
+              room. At lg+, all 5 columns render - these widths fit in 100%, unlike the original
               lg:w-3/12 on every column (5 x 25% = 125%), which only "worked" because table-auto
-              ignored col widths that didn't fit - table-fixed enforces them for real. */}
-          <col className='w-[calc(100%-5rem)] lg:w-3/12' />
-          <col className='hidden lg:table-column lg:w-4/12' />
+              ignored col widths that didn't fit - table-fixed enforces them for real. The actions
+              column has a fixed width that fits its widest content (Cancel, Resubmit, Copy link
+              and Go to details: 4 x 36px = 9rem), and the Job column takes what is left. */}
+          <col className='w-[calc(100%-9rem)] lg:w-3/12' />
+          <col className='hidden lg:table-column lg:w-auto' />
           <col className='hidden lg:table-column lg:w-2/12' />
           <col className='hidden lg:table-column lg:w-2/12' />
-          <col className='w-20 lg:w-1/12' />
+          <col className='w-36' />
         </colgroup>
         <thead className='border-b border-gray-200 text-gray-900'>
           <tr>

@@ -24,6 +24,8 @@ import AlertError from '~/components/alerts/AlertError'
 // badges
 import LabelBadge, { LabelColor } from '~/components/badges/LabelBadge'
 import JobStateBadge from '~/modules/compute/components/badges/JobStateBadge'
+// buttons
+import JobResubmitButton from '~/modules/compute/components/buttons/JobResubmitButton'
 // dialogs
 import JobCancelDialog from '~/modules/compute/components/dialogs/JobCancelDialog'
 // cards
@@ -126,6 +128,13 @@ const JobDetailsView: React.FC<JobDetailsViewProps> = ({
             Cancel
           </button>
         )}
+        <JobResubmitButton
+          job={currentJob}
+          jobMetadata={jobMetadata}
+          systemName={systemName}
+          className='cursor-pointer inline-flex items-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500'
+          iconClassName='-ml-1 mr-2 h-5 w-5 text-gray-500'
+        />
       </div>
     )
   }

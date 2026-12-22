@@ -6,30 +6,21 @@ on:
 
 jobs:
   review:
+    # `/oc-review [extra focus]` on a PR, by a member of the repository
     if: |
       github.event.issue.pull_request &&
       github.event.comment.user.type != 'Bot' &&
       startsWith(github.event.comment.body, '/oc-review') &&
       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
     concurrency:
       group: opencode-review-${{ github.event.issue.number }}
       cancel-in-progress: true
     permissions:
-      id-token: write
       contents: read
       pull-requests: write
-      issues: write
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-
-      - uses: anomalyco/opencode/github@latest
-        env:
-          CSCS_INFERENCE_API_KEY: ${{ secrets.CSCS_INFERENCE_KEY }}
-        with:
-          model: cscs/zai-org/GLM-5.3
-          agent: grumpy-reviewer
-          share: false
+    uses: ./.github/workflows/opencode-review-run.yml
+    with:
+      pr_number: ${{ github.event.issue.number }}
+      # Passed as an input, never interpolated into a shell script
+      extra_instructions: ${{ github.event.comment.body }}
+    secrets: inherit

@@ -92,6 +92,11 @@ global.fetch = async (input, init) => {
 
 const app = express()
 app.disable('x-powered-by')
+// The app runs behind a TLS-terminating reverse proxy (ingress), so the connection it sees is
+// plain HTTP. Trust the proxy's X-Forwarded-Proto/-Host so the request URL keeps the scheme and
+// host the browser used: React Router's action CSRF check compares that URL's origin with the
+// Origin header, and rejects every form submission (400 Bad Request) on a scheme mismatch.
+app.set('trust proxy', 1)
 
 let vite // only used in dev
 if (!isProd) {

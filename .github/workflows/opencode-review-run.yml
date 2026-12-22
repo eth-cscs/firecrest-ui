@@ -1,0 +1,148 @@
+name: opencode-review-run
+
+# Reusable AI code review, called by opencode-review.yml (on PR events) and
+# opencode-on-demand-review.yml (on an `/oc-review` comment).
+#
+# It drives the opencode CLI directly instead of the retired opencode GitHub Action. The work is
+# split in two jobs so the model never holds a GitHub token with write access:
+#   - `review` runs the model with read-only repo access and only the inference API key, and
+#     uploads the review text as an artifact;
+#   - `comment` posts that text on the PR with the workflow's own GITHUB_TOKEN.
+
+on:
+  workflow_call:
+    inputs:
+      pr_number:
+        description: Pull request to review
+        required: true
+        type: number
+      extra_instructions:
+        description: Optional extra focus for the reviewer (text after `/oc-review`)
+        required: false
+        type: string
+        default: ''
+
+env:
+  # Pinned on purpose: an unpinned install picks up breaking CLI releases on its own.
+  OPENCODE_VERSION: 2.6.6
+  OPENCODE_MODEL: cscs/zai-org/GLM-5.3
+  OPENCODE_AGENT: grumpy-reviewer
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      head_sha: ${{ steps.pr.outputs.head_sha }}
+    steps:
+      - name: Read pull request details
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: |
+          gh pr view "$PR_NUMBER" --json title,body,baseRefName,headRefOid > "$RUNNER_TEMP/pr.json"
+          echo "head_sha=$(jq -r .headRefOid "$RUNNER_TEMP/pr.json")" >> "$GITHUB_OUTPUT"
+          echo "base_ref=$(jq -r .baseRefName "$RUNNER_TEMP/pr.json")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ steps.pr.outputs.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Build the review prompt
+        env:
+          PR_NUMBER: ${{ inputs.pr_number }}
+          BASE_REF: ${{ steps.pr.outputs.base_ref }}
+          EXTRA_INSTRUCTIONS: ${{ inputs.extra_instructions }}
+        run: |
+          EXTRA_INSTRUCTIONS="$(echo "${EXTRA_INSTRUCTIONS#/oc-review}" | sed 's/^[[:space:]]*//')"
+          # Lockfiles are noise for a code review and can be very large.
+          git diff "origin/$BASE_REF...HEAD" -- . ':(exclude)yarn.lock' ':(exclude).yarn/**' \
+            > "$RUNNER_TEMP/pr.diff"
+          {
+            echo "Review pull request #$PR_NUMBER of this repository."
+            echo
+            echo "Title: $(jq -r .title "$RUNNER_TEMP/pr.json")"
+            echo
+            echo "Description:"
+            jq -r '.body // ""' "$RUNNER_TEMP/pr.json"
+            echo
+            echo "The attached pr.diff is the full change against '$BASE_REF' (lockfiles excluded)."
+            echo "The working directory is the PR head: read files or run git commands for context."
+            if [ -n "$EXTRA_INSTRUCTIONS" ]; then
+              echo
+              echo "Extra focus requested by the reviewer: $EXTRA_INSTRUCTIONS"
+            fi
+            echo
+            echo "Reply with the review only, in Markdown. It is posted as-is as a PR comment."
+          } > "$RUNNER_TEMP/prompt.md"
+          wc -c "$RUNNER_TEMP/pr.diff" "$RUNNER_TEMP/prompt.md"
+
+      - name: Install opencode
+        run: npm install --global "@opencode/cli@$OPENCODE_VERSION"
+
+      - name: Run the review
+        env:
+          CSCS_INFERENCE_API_KEY: ${{ secrets.CSCS_INFERENCE_KEY }}
+        run: |
+          opencode --version
+          opencode run --standalone --archived --format json \
+            --model "$OPENCODE_MODEL" --agent "$OPENCODE_AGENT" \
+            --file "$RUNNER_TEMP/pr.diff" \
+            < /dev/null "$(cat "$RUNNER_TEMP/prompt.md")" \
+            > "$RUNNER_TEMP/events.jsonl"
+
+      - name: Extract the review text
+        run: |
+          # Text arrives as deltas tagged with their message; the review is the last assistant
+          # message, so join the text of that message only.
+          jq -R 'fromjson? // empty' "$RUNNER_TEMP/events.jsonl" | jq -rs '
+            [.[] | select(.type == "text")] as $parts
+            | if ($parts | length) == 0 then ""
+              else ($parts | last | .part.messageID) as $last
+                | $parts | map(select(.part.messageID == $last) | .part.text) | join("")
+              end' > review.md
+          if [ ! -s review.md ] || [ -z "$(tr -d '[:space:]' < review.md)" ]; then
+            echo "::error::opencode produced no review text"
+            jq -R 'fromjson? // empty' "$RUNNER_TEMP/events.jsonl" \
+              | jq -c 'select(.type == "error")' || true
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opencode-review
+          path: review.md
+          retention-days: 7
+
+  comment:
+    needs: review
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: opencode-review
+
+      - name: Post the review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          HEAD_SHA: ${{ needs.review.outputs.head_sha }}
+        run: |
+          {
+            cat review.md
+            echo
+            echo "---"
+            echo "_Automated review by opencode ($OPENCODE_MODEL, agent \`$OPENCODE_AGENT\`) of ${HEAD_SHA:0:7}._"
+          } > comment.md
+          gh pr comment "$PR_NUMBER" --body-file comment.md

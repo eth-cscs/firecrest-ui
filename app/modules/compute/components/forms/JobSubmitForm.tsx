@@ -18,6 +18,8 @@ import { isSystemHealthyByServiceType, getHealthySchedulerSystems } from '~/help
 import LoadingButton from '~/components/buttons/LoadingButton'
 // types
 import { type System, type FileSystem, ServiceType } from '~/types/api-status'
+import type { JobScriptMode } from '~/types/api-compute'
+import type { ResubmitPrefill } from '~/modules/compute/helpers/resubmit-helper'
 // forms
 import {
   hasErrorForField,
@@ -36,6 +38,8 @@ interface FormData {
   username: string
   accountName: string
   systemName: string
+  // Set when the form is opened to resubmit an earlier job
+  resubmit?: ResubmitPrefill | null
 }
 
 interface JobSubmitFormData {
@@ -46,33 +50,38 @@ interface JobSubmitFormData {
 const JobSubmitForm: React.FC<any> = ({ formData, formError }: JobSubmitFormData) => {
   // TODO: File upload check if could be improved
   const singleDraggableFileUploadRef = useRef<any>(null)
-  const [showAdvancedOptions, setShowAdvancedOptions] = useState(false)
+  const { systems, username, systemName, accountName, resubmit } = formData
+  const initialScriptMode: JobScriptMode = resubmit ? 'previous' : 'local'
+  const initialFormValues = {
+    system: systemName,
+    account: accountName,
+    workingDirectory: resubmit?.workingDirectory ?? '',
+    remoteScript: '',
+    standardInput: resubmit?.standardInput ?? '',
+    standardOutput: '',
+    standardError: '',
+    environment: '',
+    reservation: '',
+    partition: resubmit?.partition ?? '',
+  }
+  // Open when resubmitting, so the pre-filled partition/input can be reviewed
+  const [showAdvancedOptions, setShowAdvancedOptions] = useState(!!resubmit)
   const submit = useSubmit()
   const formRef = useRef<any>()
   const [file, setFile] = useState<any>(null)
-  const [scriptMode, setScriptMode] = useState<'local' | 'remote'>('local')
+  const [scriptMode, setScriptMode] = useState<JobScriptMode>(initialScriptMode)
+  const [script, setScript] = useState<string>(resubmit?.script ?? '')
   const [isOpenTargetBrowse, setIsOpenTargetBrowse] = useState(false)
   const [isOpenRemoteScriptBrowse, setIsOpenRemoteScriptBrowse] = useState(false)
   const [loading, setLoading] = useState(false)
   const partitionsFetcher = useFetcher<{ partitions: { name: string }[] }>()
   const reservationsFetcher = useFetcher<{ reservations: { name: string; state: string }[] }>()
-  const { systems, username, systemName, accountName } = formData
   const formErrorFields = getFormErrorFieldsFromError(formError)
-  const [formValues, setFormValues] = useState({
-    system: systemName,
-    account: accountName,
-    workingDirectory: '',
-    remoteScript: '',
-    standardInput: '',
-    standardOutput: '',
-    standardError: '',
-    environment: '',
-    reservation: '',
-    partition: '',
-  })
+  const [formValues, setFormValues] = useState(initialFormValues)
 
   useEffect(() => {
-    if (formValues.system) {
+    // Default to the home directory, unless pre-filled from the resubmitted job
+    if (formValues.system && !formValues.workingDirectory) {
       const healthySystems = getHealthySchedulerSystems(systems)
       const system = healthySystems.find((system: System) => system.name == formValues.system)
       const homeDirs = system?.fileSystems.filter((fileSystem: FileSystem) => {
@@ -117,20 +126,9 @@ const JobSubmitForm: React.FC<any> = ({ formData, formError }: JobSubmitFormData
 
   const handlReset = () => {
     setFile(null)
-    setScriptMode('local')
-    setFormValues({
-      ...formValues,
-      system: systemName,
-      account: accountName,
-      workingDirectory: '',
-      remoteScript: '',
-      standardInput: '',
-      standardOutput: '',
-      standardError: '',
-      environment: '',
-      reservation: '',
-      partition: '',
-    })
+    setScriptMode(initialScriptMode)
+    setScript(resubmit?.script ?? '')
+    setFormValues(initialFormValues)
     if (singleDraggableFileUploadRef.current) {
       singleDraggableFileUploadRef.current.reset()
     }
@@ -188,6 +186,20 @@ const JobSubmitForm: React.FC<any> = ({ formData, formError }: JobSubmitFormData
             <div className='col-span-6 sm:col-span-6'>
               <div className='border-b border-gray-200 mb-3'>
                 <nav className='-mb-px flex space-x-8'>
+                  {resubmit && (
+                    <button
+                      type='button'
+                      onClick={() => setScriptMode('previous')}
+                      className={classNames(
+                        'whitespace-nowrap border-b-2 py-2 px-1 text-sm font-medium transition-colors',
+                        scriptMode === 'previous'
+                          ? 'border-gray-800 text-gray-900'
+                          : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700',
+                      )}
+                    >
+                      Script of job {resubmit.jobId}
+                    </button>
+                  )}
                   <button
                     type='button'
                     onClick={() => setScriptMode('local')}
@@ -217,6 +229,35 @@ const JobSubmitForm: React.FC<any> = ({ formData, formError }: JobSubmitFormData
               <input type='hidden' name='scriptMode' value={scriptMode} />
               <input type='hidden' name='system' value={formValues.system} />
               <input type='hidden' name='account' value={formValues.account} />
+              {scriptMode === 'previous' && resubmit && (
+                <>
+                  <input type='hidden' name='resubmittedFrom' value={resubmit.jobId} />
+                  <p className='mb-2 text-sm text-gray-600'>
+                    The batch script of job {resubmit.jobId}, as the scheduler kept it. You can edit
+                    it before submitting. Environment variables, reservation and output/error file
+                    paths set at submission are not carried over; <code>#SBATCH</code> directives in
+                    the script still apply.
+                  </p>
+                  <textarea
+                    name='script'
+                    aria-label={`Batch script of job ${resubmit.jobId}`}
+                    value={script}
+                    onChange={(e) => setScript(e.target.value)}
+                    rows={16}
+                    spellCheck={false}
+                    className={classNames(
+                      hasErrorForField({ fieldName: 'script', formErrorFields: formErrorFields })
+                        ? 'border-red-300 focus:border-red-300 focus:ring-red-300'
+                        : 'border-gray-300 focus:border-blue-300 focus:ring-blue-300',
+                      'block w-full rounded-md border py-2 px-3 font-mono text-xs shadow-sm focus:outline-none',
+                    )}
+                  />
+                  {showInputValidation({
+                    fieldName: 'script',
+                    formErrorFields: formErrorFields,
+                  })}
+                </>
+              )}
               {scriptMode === 'local' && (
                 <>
                   <SingleDraggableFileUpload
@@ -283,6 +324,7 @@ const JobSubmitForm: React.FC<any> = ({ formData, formError }: JobSubmitFormData
                 type='text'
                 id='name'
                 name='name'
+                defaultValue={resubmit?.name ?? ''}
                 aria-describedby='name-description'
                 className='border-gray-300 focus:border-blue-300 focus:ring-blue-300 mt-1 block w-full rounded-md border py-2 px-3 shadow-sm sm:text-sm focus:outline-none'
               />

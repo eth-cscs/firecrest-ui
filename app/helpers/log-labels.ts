@@ -21,6 +21,7 @@ export const LogAction = {
   FS_TRANSFER_UPLOAD: 'fs.transfer.upload',
   COMPUTE_JOB_SUBMIT_LOCAL: 'compute.job.submit.local',
   COMPUTE_JOB_SUBMIT_REMOTE: 'compute.job.submit.remote',
+  COMPUTE_JOB_SUBMIT_RESUBMIT: 'compute.job.submit.resubmit',
 } as const
 
 export const LogActionMessage: Record<string, string> = {
@@ -39,6 +40,7 @@ export const LogActionMessage: Record<string, string> = {
   'fs.transfer.upload': 'File transfer: upload (async)',
   'compute.job.submit.local': 'Job submitted via local script upload',
   'compute.job.submit.remote': 'Job submitted via remote script',
+  'compute.job.submit.resubmit': 'Job resubmitted from a previous job script',
 }
 
 export const LogPage = {

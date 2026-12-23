@@ -28,11 +28,17 @@ export type PostJobResponse = {
 }
 
 // Form
+// local: uploaded file; remote: script path on the cluster; previous: script of an earlier job,
+// as the scheduler kept it (resubmit), sent as content like an uploaded file.
+export type JobScriptMode = 'local' | 'remote' | 'previous'
+
 export type PostJobFormPayload = {
   system: string
-  scriptMode: 'local' | 'remote'
+  scriptMode: JobScriptMode
   file?: any
   remoteScript?: string
+  script?: string
+  resubmittedFrom?: string
   account?: string
   name?: string
   workingDirectory: string
@@ -48,7 +54,12 @@ export const convertPostJobFormToApiPayload = async (
   payload: PostJobFormPayload,
 ): Promise<PostJobPayload> => {
   const isRemote = payload.scriptMode === 'remote'
-  const script = isRemote ? undefined : await payload.file.text()
+  const script = isRemote
+    ? undefined
+    : payload.scriptMode === 'previous'
+      ? // Browsers submit textarea line breaks as CRLF, which a shell script does not survive
+        payload.script?.replace(/\r\n?/g, '\n')
+      : await payload.file.text()
   return {
     job: {
       script: script,
